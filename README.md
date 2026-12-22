@@ -29,7 +29,7 @@ devctl up
 
 Open `http://<project>.localhost`.
 
-Expected workspace layout: sibling repos under one root (default `~/Projects/Github/`, override with `DEVCTL_WORKSPACE_ROOT`).
+Expected workspace layout: sibling repos under one root (default `~/Projects/Github/`, override with `DEVCTL_WORKSPACE_ROOT`). A git worktree next to its main checkout is not a second project: `devctl up <name>` means the main checkout, and a command run inside the worktree without a name uses the worktree's own profile.
 
 ## Everyday Commands
 

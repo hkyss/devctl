@@ -543,6 +543,41 @@ class ProfileTests(TempDirTestCase):
         with self.assertRaisesRegex(DevctlError, "duplicate project profile name 'app'"):
             load_profiles(self.settings)
 
+    def write_app_profile(self, directory: str, git_dir: str | None = None) -> Path:
+        config_path = self.write_profile(
+            directory,
+            {"name": "app", "adapter": "docker-compose", "compose_file": "a.yml", "http_port_env": "PORT_HTTP"},
+        )
+        if git_dir:
+            (config_path.parent / ".git").write_text(f"gitdir: {git_dir}\n", encoding="utf-8")
+        return config_path
+
+    def test_load_profiles_prefers_the_main_checkout_over_its_worktrees(self) -> None:
+        self.write_app_profile("a-worktree", "/repos/app/.git/worktrees/a-worktree")
+        checkout = self.write_app_profile("app")
+        self.write_app_profile("app-worktree", "/repos/app/.git/worktrees/app-worktree")
+
+        self.assertEqual(checkout.parent.resolve(), load_profiles(self.settings)["app"].path)
+
+    def test_load_profiles_finds_a_worktree_without_a_main_checkout(self) -> None:
+        worktree = self.write_app_profile("app-worktree", "/repos/app/.git/worktrees/app-worktree")
+
+        self.assertEqual(worktree.parent.resolve(), load_profiles(self.settings)["app"].path)
+
+    def test_load_profiles_rejects_two_worktrees_without_a_main_checkout(self) -> None:
+        self.write_app_profile("app-one", "/repos/app/.git/worktrees/app-one")
+        self.write_app_profile("app-two", "/repos/app/.git/worktrees/app-two")
+
+        with self.assertRaisesRegex(DevctlError, "duplicate project profile name 'app'"):
+            load_profiles(self.settings)
+
+    def test_load_profiles_does_not_take_a_submodule_for_a_worktree(self) -> None:
+        self.write_app_profile("app")
+        self.write_app_profile("app-submodule", "/repos/parent/.git/modules/app")
+
+        with self.assertRaisesRegex(DevctlError, "duplicate project profile name 'app'"):
+            load_profiles(self.settings)
+
     def test_nearest_project_config_walks_up_from_nested_directory(self) -> None:
         config_path = self.write_profile(
             "app",

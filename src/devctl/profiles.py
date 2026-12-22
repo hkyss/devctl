@@ -103,13 +103,30 @@ def port_slot_keys(profile: ProjectProfile) -> list[str]:
 
 
 def load_profiles(settings: Settings) -> dict[str, ProjectProfile]:
+    paths = sorted(settings.workspace_root.glob(f"*/{CONFIG_FILENAME}"))
+    checkouts = _index_profiles([path for path in paths if not is_linked_worktree(path.parent)])
+    worktrees = [path for path in paths if is_linked_worktree(path.parent)]
+    return _index_profiles(worktrees, skip=frozenset(checkouts)) | checkouts
+
+
+def _index_profiles(paths: list[Path], skip: frozenset[str] = frozenset()) -> dict[str, ProjectProfile]:
     profiles = {}
-    for path in sorted(settings.workspace_root.glob(f"*/{CONFIG_FILENAME}")):
+    for path in paths:
         profile = load_profile_file(path)
+        if profile.name in skip:
+            continue
         if profile.name in profiles:
             raise DevctlError(f"duplicate project profile name '{profile.name}' in {path}", 3)
         profiles[profile.name] = profile
     return profiles
+
+
+def is_linked_worktree(directory: Path) -> bool:
+    git_file = directory / ".git"
+    if not git_file.is_file():
+        return False
+    git_dir = git_file.read_text(encoding="utf-8").removeprefix("gitdir:").strip()
+    return Path(git_dir).parent.name == "worktrees"
 
 
 def current_git_root() -> Path | None:
